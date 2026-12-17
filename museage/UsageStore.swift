@@ -7,7 +7,7 @@ final class UsageStore {
     private(set) var usage: GoUsage?
     private(set) var lastUpdated: Date?
     private(set) var lastError: UsageServiceError?
-    private(set) var isRefreshing = false
+    private var isRefreshing = false
     private(set) var hasKey = false
     
     /// Called whenever visible state changes. NSStatusItem is not SwiftUI, so it needs an explicit render trigger.

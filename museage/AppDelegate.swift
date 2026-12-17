@@ -2,34 +2,32 @@ import AppKit
 import SwiftUI
 
 @MainActor
-final class StatusItemController: NSObject, NSMenuDelegate {
-    var onOpenPreferences: (@MainActor () -> Void)?
-
-    private let store: UsageStore
-    private let statusItem: NSStatusItem
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let store = UsageStore()
+    private var statusItem: NSStatusItem?
     private let menu = NSMenu()
+    private var preferencesWindow: NSWindow?
 
-    init(store: UsageStore) {
-        self.store = store
-        self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        super.init()
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
 
-        configureButton()
-        configureMenu()
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.setAccessibilityLabel("Rolling usage percentage")
+
+        menu.autoenablesItems = false
+        menu.delegate = self
+        item.menu = menu
+        statusItem = item
 
         store.onUpdate = { [weak self] in
             self?.render()
         }
         render()
+
+        Task { await store.refresh() }
     }
 
     // MARK: - Status item
-
-    private func configureButton() {
-        guard let button = statusItem.button else { return }
-
-        button.setAccessibilityLabel("Rolling usage percentage")
-    }
 
     private func render() {
         let symbol = NSImage(
@@ -41,18 +39,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             accessibilityDescription: "Rolling usage percentage"
         )
         symbol?.isTemplate = true
-        
-        statusItem.button?.image = symbol
-        statusItem.button?.toolTip = store.errorMessage ?? "Rolling usage percentage"
+
+        statusItem?.button?.image = symbol
+        statusItem?.button?.toolTip = store.errorMessage ?? "Rolling usage percentage"
     }
 
     // MARK: - Menu
-
-    private func configureMenu() {
-        menu.autoenablesItems = false
-        menu.delegate = self
-        statusItem.menu = menu
-    }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         rebuildMenu()
@@ -98,10 +90,29 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     @objc private func openPreferences() {
-        onOpenPreferences?()
+        showPreferences()
     }
 
     @objc private func quit() {
         NSApp.terminate(nil)
+    }
+
+    private func showPreferences() {
+        if preferencesWindow == nil {
+            let hostingController = NSHostingController(
+                rootView: SettingsView().environment(store)
+            )
+            let window = NSWindow(contentViewController: hostingController)
+            window.title = "OpenCode Go Preferences"
+            window.styleMask = [.titled, .closable, .miniaturizable]
+            window.setContentSize(NSSize(width: 460, height: 380))
+            window.center()
+            window.isReleasedWhenClosed = false
+            preferencesWindow = window
+        }
+
+        guard let window = preferencesWindow else { return }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
     }
 }
